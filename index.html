@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AutoDL 应用实例管理</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🤖 AutoDL 应用实例管理</h1>
+            <div class="token-input-group">
+                <input type="password" id="tokenInput" placeholder="请输入您的AutoDL API Token">
+                <button class="btn btn-primary" onclick="saveToken()">保存Token</button>
+                <button class="btn btn-secondary" onclick="clearToken()">清除Token</button>
+            </div>
+            <p class="help-text">Token获取位置：登录 www.AutoDL.com → 访问控制台 → 账号 → 设置 → 开发者Token</p>
+        </div>
+
+        <div class="main-content">
+            <div class="card">
+                <h2>📝 创建应用实例</h2>
+                <form id="createInstanceForm">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>GPU数量 *</label>
+                            <select id="gpuAmount" required>
+                                <option value="1" selected>1</option>
+                                <option value="2">2</option>
+                                <option value="3">3</option>
+                                <option value="4">4</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>系统盘扩容(GB) *</label>
+                            <input type="number" id="systemDisk" min="0" max="500" value="0" required>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>算力规格ID *</label>
+                        <select id="gpuSpec" required>
+                            <option value="h800">H800-80G 通用型</option>
+                            <option value="v-48g">4090-48G 通用型</option>
+                            <option value="pro6000-p">PRO6000-96G 性能型</option>
+                            <option value="v-32g-p">vGPU-32G 性能型</option>
+                            <option value="v-48g-350w">vGPU-48G-350W 通用型</option>
+                            <option value="5090-p" selected>5090-32G 性能型</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>应用UUID * <span style="color: #718096; font-weight: normal;">（默认字字动画uuid）</span></label>
+                        <input type="text" id="applicationUuid" value="zlZhnBRa0c" required>
+                    </div>
+                    <div class="form-group">
+                        <label>应用版本</label>
+                        <input type="text" id="applicationVersion" value="latest">
+                    </div>
+                    <div class="form-group">
+                        <label>实例备注名</label>
+                        <input type="text" id="instanceName" placeholder="可选">
+                    </div>
+                    <div class="form-group">
+                        <label>创建数量</label>
+                        <input type="number" id="createCount" min="1" max="100" value="1" placeholder="创建的实例数量">
+                    </div>
+                    <button type="submit" class="btn btn-success">🚀 创建实例</button>
+                </form>
+            </div>
+
+            <div class="card">
+                <h2>🔍 实例操作</h2>
+                <div class="form-group">
+                    <label>实例ID</label>
+                    <input type="text" id="instanceUuid" placeholder="例如: pro-76576c61fdf1">
+                </div>
+                <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+                    <button class="btn btn-success" onclick="startInstance()">▶️ 开机</button>
+                    <button class="btn btn-warning" style="background: #ed8936;" onclick="stopInstance()">⏹️ 关机</button>
+                    <button class="btn btn-danger" onclick="releaseInstance()">🗑️ 释放</button>
+                </div>
+
+                <div class="divider"></div>
+
+                <h2>📋 实例列表</h2>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>页码</label>
+                        <input type="number" id="pageIndex" value="1" min="1">
+                    </div>
+                    <div class="form-group">
+                        <label>每页数量</label>
+                        <input type="number" id="pageSize" value="10" min="1" max="100">
+                    </div>
+                </div>
+                <button class="btn btn-primary" onclick="getInstanceList()">📥 获取列表</button>
+            </div>
+
+            <div class="card full-width">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                    <h2>📋 实例列表</h2>
+                    <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+                        <button class="btn btn-success" onclick="batchStart()">▶️ 批量开机</button>
+                        <button class="btn btn-warning" style="background: #ed8936;" onclick="batchStop()">⏹️ 批量关机</button>
+                        <button class="btn btn-danger" onclick="batchRelease()">🗑️ 批量释放</button>
+                    </div>
+                </div>
+                <div id="instanceListContainer" class="instance-list">
+                    <p style="color: #718096; text-align: center;">暂无数据，点击上方"获取列表"按钮查询</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toastContainer"></div>
+
+    <script src="app.js"></script>
+</body>
+</html>
