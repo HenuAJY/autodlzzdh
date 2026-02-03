@@ -75,22 +75,16 @@ document.getElementById('createInstanceForm').addEventListener('submit', async (
         const createCount = parseInt(document.getElementById('createCount').value) || 1;
         const baseData = {
             req_gpu_amount: parseInt(document.getElementById('gpuAmount').value),
-            expand_system_disk_by_gb: parseInt(document.getElementById('systemDisk').value),
-            gpu_spec_uuid: document.getElementById('gpuSpec').value,
+            expand_system_disk_by_gb: 0, // 系统盘扩容固定为0
+            gpu_spec_uuid: '5090-p', // 算力规格固定为5090-32G
             application_uuid: document.getElementById('applicationUuid').value,
-            application_version: document.getElementById('applicationVersion').value || 'latest'
+            application_version: document.getElementById('applicationVersion').value || 'latest',
+            instance_name: '字字动画' // 实例备注固定为"字字动画"
         };
 
-        const baseName = document.getElementById('instanceName').value.trim();
-        
         for (let i = 1; i <= createCount; i++) {
             const data = { ...baseData };
-            if (baseName) {
-                data.instance_name = `${baseName}-${i}`;
-            } else {
-                data.instance_name = `实例-${i}`;
-            }
-
+            
             try {
                 const result = await apiRequest('/create', 'POST', data);
                 showToast(`实例 ${i}/${createCount} 创建成功！`, 'success');
@@ -108,68 +102,6 @@ document.getElementById('createInstanceForm').addEventListener('submit', async (
 
 
 
-async function startInstance() {
-    const instanceUuid = document.getElementById('instanceUuid').value.trim();
-    if (!instanceUuid) {
-        showToast('请输入实例ID', 'error');
-        return;
-    }
-
-    if (!confirm(`确定要开机实例 ${instanceUuid} 吗？`)) return;
-
-    try {
-        const result = await apiRequest('/power_on', 'POST', { 
-            instance_uuid: instanceUuid,
-            payload: 'gpu'
-        });
-        showToast('开机指令已发送', 'success');
-        
-        // 操作后刷新列表
-        getInstanceList();
-    } catch (error) {
-        showToast(error.message, 'error');
-    }
-}
-
-async function stopInstance() {
-    const instanceUuid = document.getElementById('instanceUuid').value.trim();
-    if (!instanceUuid) {
-        showToast('请输入实例ID', 'error');
-        return;
-    }
-
-    if (!confirm(`确定要关机实例 ${instanceUuid} 吗？`)) return;
-
-    try {
-        const result = await apiRequest('/power_off', 'POST', { instance_uuid: instanceUuid });
-        showToast('关机指令已发送', 'success');
-        
-        // 操作后刷新列表
-        getInstanceList();
-    } catch (error) {
-        showToast(error.message, 'error');
-    }
-}
-
-async function releaseInstance() {
-    const instanceUuid = document.getElementById('instanceUuid').value.trim();
-    if (!instanceUuid) {
-        showToast('请输入实例ID', 'error');
-        return;
-    }
-
-    if (!confirm(`⚠️ 确定要释放实例 ${instanceUuid} 吗？此操作不可恢复！`)) return;
-
-    try {
-        const result = await apiRequest('/release', 'POST', { instance_uuid: instanceUuid });
-        showToast('释放指令已发送', 'success');
-        
-        // 操作后刷新列表
-        getInstanceList();
-    } catch (error) {
-        showToast(error.message, 'error');
-    }
-}
 
 async function getInstanceList(showToastFlag = true) {
     try {
@@ -185,8 +117,42 @@ async function getInstanceList(showToastFlag = true) {
             showToast('获取成功', 'success');
         }
         renderInstanceList(result);
+        
+        // 更新分页信息
+        updatePaginationInfo(result?.data);
     } catch (error) {
         showToast(error.message, 'error');
+    }
+}
+
+function updatePaginationInfo(paginationData) {
+    if (!paginationData) return;
+    
+    const currentPage = paginationData.page_index || 1;
+    const totalPages = paginationData.max_page || 1;
+    const totalItems = paginationData.result_total || 0;
+    const pageSize = paginationData.page_size || 10;
+    
+    // 更新UI
+    document.getElementById('currentPage').textContent = currentPage;
+    document.getElementById('totalPages').textContent = totalPages;
+    document.getElementById('pageIndex').value = currentPage;
+    
+    // 更新实例总数量
+    const instanceCountElement = document.getElementById('instanceCount');
+    if (instanceCountElement) {
+        instanceCountElement.textContent = `共 ${totalItems} 个实例`;
+    }
+    
+    // 更新按钮状态
+    const prevBtn = document.querySelector('.pagination-btn:first-child');
+    const nextBtn = document.querySelector('.pagination-btn:last-child');
+    
+    if (prevBtn) {
+        prevBtn.disabled = currentPage <= 1;
+    }
+    if (nextBtn) {
+        nextBtn.disabled = currentPage >= totalPages;
     }
 }
 
@@ -200,39 +166,37 @@ function renderInstanceList(data) {
     }
 
     container.innerHTML = `
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-            <label style="display: flex; align-items: center; gap: 8px;">
-                <input type="checkbox" id="selectAllInstances"> 全选
-            </label>
+        <div class="instance-list-header">
+            <div style="width: 30px;"></div>
+            <div style="width: 60px;">序号</div>
+            <div style="flex: 1;">UUID</div>
+            <div style="width: 120px;">状态</div>
+            <div style="width: 100px;">GPU数量</div>
+            <div style="width: 150px;">实例名称</div>
+            <div style="width: 120px;">应用版本</div>
+            <div style="width: 150px; text-align: right;">操作</div>
         </div>
-    ` + list.map(instance => {
+    ` + list.map((instance, index) => {
         const statusClass = instance.status === 'running' ? 'running' :
                            instance.status === 'stopped' ? 'stopped' : 'pending';
+        
+        const version = instance.cg_application_info?.current_version || '未知';
+        const name = instance.name || '未命名';
+        const serialNumber = index + 1;
 
         return `
-            <div class="instance-item ${statusClass}">
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-                    <h4>${instance.uuid} <span class="status-badge status-${statusClass}">${instance.status}</span></h4>
-                    <input type="checkbox" class="instance-checkbox" value="${instance.uuid}">
-                </div>
-                <div class="instance-info">
-                    <span>📍 地域: ${instance.region_name || instance.region_sign}</span>
-                    <span>🎮 GPU数量: ${instance.req_gpu_amount}</span>
-                    <span>💰 计费: ${instance.charge_type}</span>
-                    <span>� 模式: ${instance.start_mode}</span>
-                    <span>�� 创建: ${instance.created_at}</span>
-                    <span>🕐 状态变更: ${instance.status_at}</span>
-                    ${instance.sub_status ? `<span>📋 子状态: ${instance.sub_status}</span>` : ''}
-                    ${instance.machine_id ? `<span>🖥️ 机器ID: ${instance.machine_id}</span>` : ''}
-                    ${instance.machine_alias ? `<span>🏷️ 机器别名: ${instance.machine_alias}</span>` : ''}
-                    ${instance.started_at?.Valid ? `<span>▶️ 开机时间: ${instance.started_at.Time}</span>` : ''}
-                    ${instance.stopped_at?.Valid ? `<span>⏹️ 关机时间: ${instance.stopped_at.Time}</span>` : ''}
-                    ${instance.expired_at?.Valid ? `<span>⏰ 过期时间: ${instance.expired_at.Time}</span>` : ''}
-                </div>
-                <div class="instance-actions">
-                    ${instance.status !== 'running' ? `<button class="btn btn-success" style="padding: 8px 16px; font-size: 12px;" onclick="quickStart('${instance.uuid}')">开机</button>` : ''}
-                    ${instance.status === 'running' ? `<button class="btn" style="padding: 8px 16px; font-size: 12px; background: #ed8936;" onclick="quickStop('${instance.uuid}')">关机</button>` : ''}
-                    <button class="btn btn-danger" style="padding: 8px 16px; font-size: 12px;" onclick="quickRelease('${instance.uuid}')">释放</button>
+            <div class="instance-item-row ${statusClass}">
+                <div style="width: 30px;"><input type="checkbox" class="instance-checkbox" value="${instance.uuid}"></div>
+                <div style="width: 60px;">${serialNumber}</div>
+                <div style="flex: 1; font-weight: 500;">${instance.uuid}</div>
+                <div style="width: 120px;"><span class="status-badge status-${statusClass}">${instance.status}</span></div>
+                <div style="width: 100px;">${instance.req_gpu_amount}</div>
+                <div style="width: 150px;">${name}</div>
+                <div style="width: 120px;">${version}</div>
+                <div style="width: 150px; text-align: right; display: flex; gap: 8px; justify-content: flex-end;">
+                    ${instance.status !== 'running' ? `<button class="btn btn-success small" onclick="quickStart('${instance.uuid}')">开机</button>` : ''}
+                    ${instance.status === 'running' ? `<button class="btn btn-warning small" onclick="quickStop('${instance.uuid}')">关机</button>` : ''}
+                    <button class="btn btn-danger small" onclick="quickRelease('${instance.uuid}')">释放</button>
                 </div>
             </div>
         `;
@@ -249,24 +213,82 @@ function renderInstanceList(data) {
 
 
 
-function quickStart(uuid) {
-    document.getElementById('instanceUuid').value = uuid;
-    startInstance();
+async function quickStart(uuid) {
+    if (!confirm(`确定要开机实例 ${uuid} 吗？`)) return;
+
+    try {
+        await apiRequest('/power_on', 'POST', { 
+            instance_uuid: uuid,
+            payload: 'gpu'
+        });
+        showToast('开机指令已发送', 'success');
+        getInstanceList();
+    } catch (error) {
+        showToast(error.message, 'error');
+    }
 }
 
-function quickStop(uuid) {
-    document.getElementById('instanceUuid').value = uuid;
-    stopInstance();
+async function quickStop(uuid) {
+    if (!confirm(`确定要关机实例 ${uuid} 吗？`)) return;
+
+    try {
+        await apiRequest('/power_off', 'POST', { instance_uuid: uuid });
+        showToast('关机指令已发送', 'success');
+        getInstanceList();
+    } catch (error) {
+        showToast(error.message, 'error');
+    }
 }
 
-function quickRelease(uuid) {
-    document.getElementById('instanceUuid').value = uuid;
-    releaseInstance();
+async function quickRelease(uuid) {
+    if (!confirm(`⚠️ 确定要释放实例 ${uuid} 吗？此操作不可恢复！`)) return;
+
+    try {
+        await apiRequest('/release', 'POST', { instance_uuid: uuid });
+        showToast('释放指令已发送', 'success');
+        getInstanceList();
+    } catch (error) {
+        showToast(error.message, 'error');
+    }
 }
 
 function getSelectedInstances() {
     const checkboxes = document.querySelectorAll('.instance-checkbox:checked');
     return Array.from(checkboxes).map(cb => cb.value);
+}
+
+function previousPage() {
+    const pageIndexInput = document.getElementById('pageIndex');
+    let currentPage = parseInt(pageIndexInput.value) || 1;
+    if (currentPage > 1) {
+        pageIndexInput.value = currentPage - 1;
+        getInstanceList();
+    }
+}
+
+function nextPage() {
+    const pageIndexInput = document.getElementById('pageIndex');
+    let currentPage = parseInt(pageIndexInput.value) || 1;
+    pageIndexInput.value = currentPage + 1;
+    getInstanceList();
+}
+
+function showProgress(message) {
+    const container = document.getElementById('toastContainer');
+    const progress = document.createElement('div');
+    progress.className = 'toast';
+    progress.style.background = '#4299e1';
+    progress.textContent = message;
+    progress.id = 'batch-progress';
+    
+    // 移除旧的进度条
+    const oldProgress = document.getElementById('batch-progress');
+    if (oldProgress) {
+        oldProgress.remove();
+    }
+    
+    container.appendChild(progress);
+    return progress;
 }
 
 async function batchStart() {
@@ -280,8 +302,14 @@ async function batchStart() {
 
     let successCount = 0;
     let failCount = 0;
+    let currentIndex = 0;
 
     for (const uuid of selectedInstances) {
+        currentIndex++;
+        
+        // 显示进度
+        showProgress(`开机中 ${currentIndex}/${selectedInstances.length} (成功: ${successCount}, 失败: ${failCount})`);
+
         try {
             await apiRequest('/power_on', 'POST', { 
                 instance_uuid: uuid,
@@ -292,6 +320,12 @@ async function batchStart() {
             failCount++;
             showToast(`实例 ${uuid} 开机失败: ${error.message}`, 'error');
         }
+    }
+
+    // 移除进度条
+    const progress = document.getElementById('batch-progress');
+    if (progress) {
+        progress.remove();
     }
 
     showToast(`批量开机完成：成功 ${successCount} 个，失败 ${failCount} 个`, successCount > 0 ? 'success' : 'error');
@@ -309,8 +343,14 @@ async function batchStop() {
 
     let successCount = 0;
     let failCount = 0;
+    let currentIndex = 0;
 
     for (const uuid of selectedInstances) {
+        currentIndex++;
+        
+        // 显示进度
+        showProgress(`关机中 ${currentIndex}/${selectedInstances.length} (成功: ${successCount}, 失败: ${failCount})`);
+
         try {
             await apiRequest('/power_off', 'POST', { instance_uuid: uuid });
             successCount++;
@@ -318,6 +358,12 @@ async function batchStop() {
             failCount++;
             showToast(`实例 ${uuid} 关机失败: ${error.message}`, 'error');
         }
+    }
+
+    // 移除进度条
+    const progress = document.getElementById('batch-progress');
+    if (progress) {
+        progress.remove();
     }
 
     showToast(`批量关机完成：成功 ${successCount} 个，失败 ${failCount} 个`, successCount > 0 ? 'success' : 'error');
@@ -335,8 +381,14 @@ async function batchRelease() {
 
     let successCount = 0;
     let failCount = 0;
+    let currentIndex = 0;
 
     for (const uuid of selectedInstances) {
+        currentIndex++;
+        
+        // 显示进度
+        showProgress(`释放中 ${currentIndex}/${selectedInstances.length} (成功: ${successCount}, 失败: ${failCount})`);
+
         try {
             await apiRequest('/release', 'POST', { instance_uuid: uuid });
             successCount++;
@@ -346,8 +398,43 @@ async function batchRelease() {
         }
     }
 
+    // 移除进度条
+    const progress = document.getElementById('batch-progress');
+    if (progress) {
+        progress.remove();
+    }
+
     showToast(`批量释放完成：成功 ${successCount} 个，失败 ${failCount} 个`, successCount > 0 ? 'success' : 'error');
     getInstanceList();
+}
+
+function batchExportComfyUI() {
+    const selectedInstances = getSelectedInstances();
+    if (selectedInstances.length === 0) {
+        showToast('请选择要导出的实例', 'error');
+        return;
+    }
+
+    // 生成ComfyUI URLs
+    const urls = selectedInstances.map(uuid => {
+        // 去除前缀"pro-"
+        const uuidSuffix = uuid.replace('pro-', '');
+        return `https://u875360-${uuidSuffix}.westd.seetacloud.com:8443/`;
+    });
+
+    // 创建txt内容
+    const content = urls.join('\n');
+
+    // 创建并下载文件
+    const blob = new Blob([content], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `comfyui-urls-${new Date().getTime()}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+
+    showToast(`成功导出 ${selectedInstances.length} 个ComfyUI URL`, 'success');
 }
 
 window.addEventListener('load', () => {
