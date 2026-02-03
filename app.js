@@ -61,7 +61,7 @@ async function apiRequest(endpoint, method = 'GET', body = null) {
     const response = await fetch(`${API_BASE}${endpoint}`, options);
     const data = await response.json();
 
-    if (!response.ok) {
+    if (!response.ok || data.code !== 'Success') {
         throw new Error(data.msg || `HTTP ${response.status}`);
     }
 
@@ -76,12 +76,14 @@ document.getElementById('createInstanceForm').addEventListener('submit', async (
         const baseData = {
             req_gpu_amount: parseInt(document.getElementById('gpuAmount').value),
             expand_system_disk_by_gb: 0, // 系统盘扩容固定为0
-            gpu_spec_uuid: '5090-p', // 算力规格固定为5090-32G
+            gpu_spec_uuid: document.getElementById('gpuSpecUuid').value, // 使用用户选择的算力规格
             application_uuid: document.getElementById('applicationUuid').value,
             application_version: document.getElementById('applicationVersion').value || 'latest',
             instance_name: '字字动画' // 实例备注固定为"字字动画"
         };
 
+        let allSuccess = true;
+        
         for (let i = 1; i <= createCount; i++) {
             const data = { ...baseData };
             
@@ -90,11 +92,14 @@ document.getElementById('createInstanceForm').addEventListener('submit', async (
                 showToast(`实例 ${i}/${createCount} 创建成功！`, 'success');
             } catch (error) {
                 showToast(`实例 ${i}/${createCount} 创建失败: ${error.message}`, 'error');
+                allSuccess = false;
             }
         }
         
-        // 操作后刷新列表
-        getInstanceList();
+        // 只有全部成功才刷新列表
+        if (allSuccess) {
+            getInstanceList();
+        }
     } catch (error) {
         showToast(error.message, 'error');
     }
