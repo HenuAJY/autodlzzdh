@@ -413,33 +413,65 @@ async function batchRelease() {
     getInstanceList();
 }
 
-function batchExportComfyUI() {
+async function batchExportComfyUI() {
     const selectedInstances = getSelectedInstances();
     if (selectedInstances.length === 0) {
         showToast('请选择要导出的实例', 'error');
         return;
     }
 
-    // 生成ComfyUI URLs
-    const urls = selectedInstances.map(uuid => {
-        // 去除前缀"pro-"
-        const uuidSuffix = uuid.replace('pro-', '');
-        return `https://u875360-${uuidSuffix}.westd.seetacloud.com:8443/`;
-    });
+    try {
+        // 显示进度
+        showProgress('正在获取实例详情...');
 
-    // 创建txt内容
-    const content = urls.join('\n');
+        // 生成ComfyUI URLs
+        const urls = [];
+        
+        for (const uuid of selectedInstances) {
+            try {
+                // 调用获取实例详情API
+                const instanceDetail = await apiRequest(`/snapshot?instance_uuid=${uuid}`, 'GET');
+                
+                // 从API返回结果中提取service_6006_domain
+                const domain = instanceDetail.data.service_6006_domain;
+                if (domain) {
+                    urls.push(`https://${domain}/`);
+                } else {
+                    urls.push(`实例 ${uuid} 没有ComfyUI URL`);
+                }
+            } catch (error) {
+                urls.push(`实例 ${uuid} 获取详情失败: ${error.message}`);
+            }
+        }
 
-    // 创建并下载文件
-    const blob = new Blob([content], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `comfyui-urls-${new Date().getTime()}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
+        // 创建txt内容
+        const content = urls.join('\n');
 
-    showToast(`成功导出 ${selectedInstances.length} 个ComfyUI URL`, 'success');
+        // 创建并下载文件
+        const blob = new Blob([content], { type: 'text/plain' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `comfyui-urls-${new Date().getTime()}.txt`;
+        a.click();
+        URL.revokeObjectURL(url);
+
+        // 移除进度条
+        const progress = document.getElementById('batch-progress');
+        if (progress) {
+            progress.remove();
+        }
+
+        showToast(`成功导出 ${selectedInstances.length} 个ComfyUI URL`, 'success');
+    } catch (error) {
+        // 移除进度条
+        const progress = document.getElementById('batch-progress');
+        if (progress) {
+            progress.remove();
+        }
+        
+        showToast(error.message, 'error');
+    }
 }
 
 window.addEventListener('load', () => {
